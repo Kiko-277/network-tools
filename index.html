@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0f17">
+  <meta name="description" content="多主播直播日程表，支持粘贴 X 排程自动解析、YouTube 半自动同步、列表/日历视图，手机电脑通用。">
+  <title>直播日程</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E📅%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="avatar" id="avatar">直</div>
+        <div class="brand-text">
+          <h1 id="streamerName">直播日程</h1>
+          <p id="streamerTag" class="muted">管理主播的直播时间</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <a id="linkYoutube" class="icon-btn" target="_blank" rel="noopener noreferrer">YouTube</a>
+        <a id="linkX" class="icon-btn" target="_blank" rel="noopener noreferrer">X</a>
+        <button id="openAdmin" class="btn primary">管理</button>
+      </div>
+    </header>
+
+    <div id="pills" class="pills" role="tablist" aria-label="选择主播"></div>
+    <div id="draftBanner" class="banner hidden"></div>
+
+    <section class="hero" id="hero">
+      <div class="hero-label">下一场直播</div>
+      <div id="nextTitle" class="hero-title">暂无排程</div>
+      <div id="nextMeta" class="hero-meta"></div>
+      <div id="nextCountdown" class="countdown"></div>
+    </section>
+
+    <div class="toolbar">
+      <div class="segmented" role="tablist" aria-label="视图切换">
+        <button class="seg active" data-view="list" role="tab">列表</button>
+        <button class="seg" data-view="calendar" role="tab">日历</button>
+      </div>
+      <div class="toolbar-right">
+        <label class="field-inline">
+          <span class="muted">时区</span>
+          <select id="tzSelect" aria-label="显示时区"></select>
+        </label>
+        <label class="field-inline" id="filterField">
+          <span class="muted">筛选</span>
+          <select id="filterSelect" aria-label="筛选">
+            <option value="upcoming">只看即将开始</option>
+            <option value="all">全部</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <section id="listView" class="view"></section>
+    <section id="calendarView" class="view hidden"></section>
+
+    <footer class="footer">
+      <span id="updatedAt" class="muted"></span>
+      <span class="muted">数据来源：X 排程 / YouTube 同步</span>
+    </footer>
+  </div>
+
+  <!-- 管理面板 -->
+  <div id="adminModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="排程管理">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>排程管理</h2>
+        <button id="closeAdmin" class="icon-btn" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <section class="admin-section">
+          <h3>1. 主播管理</h3>
+          <p class="hint">
+            添加主播后可在主页顶部切换查看，每位主播可单独设置 X、YouTube 链接和颜色。
+            YouTube 链接用于半自动同步，填完整链接（<code>youtube.com/@xxx</code>）或 <code>@handle</code> 都可以。
+          </p>
+          <div id="adminStreamers" class="streamer-list"></div>
+          <div class="row-actions">
+            <button id="addStreamerBtn" class="btn ghost">+ 添加主播</button>
+          </div>
+        </section>
+
+        <section class="admin-section">
+          <h3>2. 粘贴 X 上的排程文字</h3>
+          <p class="hint">
+            把主播在 X 发的直播排程文字整段粘进来，点「解析并加入」。支持
+            <code>12/28</code>、<code>12.28</code>、<code>12月28日</code>、<code>Dec 28</code>、<code>2026-12-28</code>
+            等日期，以及 <code>20:00</code>、<code>8 PM</code>、<code>20点</code>、<code>下午8点</code> 等时间；默认按 JST 解析。
+            图片排程无法识别文字，请用下面第 4 步手动添加。
+          </p>
+          <div class="parse-row">
+            <label class="field-inline">
+              <span class="muted">归属主播</span>
+              <select id="parseStreamer" aria-label="归属主播"></select>
+            </label>
+            <label class="field-inline">
+              <span class="muted">排程时区</span>
+              <select id="parseTz" aria-label="排程时区"></select>
+            </label>
+            <button id="parseBtn" class="btn primary">解析并加入</button>
+          </div>
+          <textarea id="pasteArea" rows="5" placeholder="例如：&#10;12/28 (Sun) 20:00 JST - Chatting&#10;12/29 23:00 - Valorant&#10;12月30日 21:00 杂谈"
+                    spellcheck="false"></textarea>
+        </section>
+
+        <section class="admin-section">
+          <h3>3. 从 YouTube 半自动同步</h3>
+          <p class="hint">
+            点一次按钮，自动拉取该频道「已排定的直播」的标题和开始时间，合并进下方表格。
+            只会新增/更新，不会删除你手动加的条目。需要 YouTube Data API v3 的 API Key（免费）。
+          </p>
+          <div class="parse-row">
+            <label class="field-inline">
+              <span class="muted">同步主播</span>
+              <select id="syncStreamer" aria-label="同步主播"></select>
+            </label>
+            <button id="syncBtn" class="btn primary">从 YouTube 同步</button>
+          </div>
+          <label class="field-stack">YouTube API Key
+            <input id="ytKey" type="password" placeholder="AIza..." autocomplete="off">
+          </label>
+          <p id="syncStatus" class="status"></p>
+          <p class="hint">
+            免费申请：Google Cloud Console → 启用「YouTube Data API v3」→ 创建 API Key（建议限制仅本网站使用）。
+            Key 只保存在当前浏览器。每次同步约消耗 100 多单位配额，免费额度每天 10000 单位。
+          </p>
+        </section>
+
+        <section class="admin-section">
+          <h3>4. 核对与编辑</h3>
+          <div id="adminEntries" class="admin-entries"></div>
+          <div class="row-actions">
+            <button id="addRowBtn" class="btn ghost">+ 添加一行</button>
+            <button id="clearAllBtn" class="btn ghost danger">清空全部</button>
+          </div>
+        </section>
+
+        <section class="admin-section">
+          <h3>5. 保存 / 同步</h3>
+          <div class="save-row">
+            <button id="applyBtn" class="btn primary">保存到本设备</button>
+            <button id="exportBtn" class="btn ghost">导出 schedule.json</button>
+          </div>
+          <p class="hint">「保存到本设备」只改当前浏览器；要让手机和电脑都看到，请用下面的「发布到 GitHub」。</p>
+
+          <details class="gh">
+            <summary>发布到 GitHub（手机 / 电脑同步）</summary>
+            <div class="gh-grid">
+              <label>仓库 <input id="ghRepo" placeholder="owner/repo"></label>
+              <label>分支 <input id="ghBranch" placeholder="main" value="main"></label>
+              <label>文件路径 <input id="ghPath" placeholder="schedule.json" value="schedule.json"></label>
+              <label>Token <input id="ghToken" type="password" placeholder="github_pat_..." autocomplete="off"></label>
+            </div>
+            <div class="save-row">
+              <button id="saveSettingsBtn" class="btn ghost">保存设置</button>
+              <button id="publishBtn" class="btn primary">发布到 GitHub</button>
+            </div>
+            <p class="hint">
+              设置会记在这台设备的浏览器里（Token 不会上传到别处）。建议用 Fine-grained PAT，只授权这个仓库的
+              <code>Contents: Read and write</code> 权限。发布后 GitHub Pages 大约 1 分钟重新构建。
+            </p>
+            <p id="publishStatus" class="status"></p>
+          </details>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="parser.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
